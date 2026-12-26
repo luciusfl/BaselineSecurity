@@ -1,4 +1,5 @@
 # Project instructions
+- The Windows version (Audit.ps1, Remediations.ps1, the .cmd wrappers, WatchDog, the CIS JSON files and their tools) is in the `Windows` folder, the macOS version (`baseline.py`) in the `macOS` folder. Each folder has its own `Readme.md`, `Design.md` and `SecurityBaselineSettings.html`; the rules below apply to the files of the version being changed.
 - When adding or changing security checks or remediation settings in `Audit.ps1` or `Remediations.ps1`, update `SecurityBaselineSettings.html` in the same change so the documented setting and expected state stay aligned with the scripts. 
 - Update the `Design.md` file if needed.
 -Audit.ps1 should strictly only carry out read-only opeations.

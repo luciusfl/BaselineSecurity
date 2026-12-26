@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>macOS Security Configuration Baseline</title>
+</head>
+<body style="font-family: sans-serif;">
+<h1>MACOS SECURITY CONFIGURATION BASELINE</h1>
+
+<h2>PREREQUISITES:</h2>
+<ul>
+  <li>Operating System: macOS 27 Golden Gate or later (Apple silicon). The audit also runs on older versions; remediation refuses to.</li>
+  <li>Python: /usr/bin/python3 from the Xcode Command Line Tools, started with -I. Only the standard library is used.</li>
+  <li>Environment: stand-alone personal Mac (not enrolled in MDM, no configuration profiles from an organization).</li>
+  <li>Configuration profile: SecurityBaseline.mobileconfig next to baseline.py, for the settings that macOS accepts only from a profile.</li>
+  <li>Benchmark: <a href="https://www.cisecurity.org/benchmark/apple_os">CIS Apple macOS 27 Golden Gate Benchmark v1.0.0</a>, selected Level 1 recommendations.</li>
+</ul>
+
+<p><strong>Stand-alone check:</strong> before it changes anything, <code>baseline.py remediate</code> runs <code>profiles status -type enrollment</code> and stops if the Mac is enrolled through Automated Device Enrollment (DEP) or in MDM, or if the state cannot be read. On a managed Mac the organization's profiles should set these settings. The audit and rollback still run.</p>
+
+<p>Checks marked <strong>Audit-only</strong> are not changed by <code>baseline.py remediate</code>. When one fails, the audit message ends with "Not fixed by baseline.py remediate:" and says what to do instead. Where a check accepts a range (for example a lockout threshold of 1 to 5), remediation keeps an existing accepted value, so a stricter setting is not weakened. Where CIS accepts a configuration profile value, the audit accepts it too, and remediation does not touch a setting that a profile controls.</p>
+
+<p><strong>Configuration profile:</strong> rows whose expected state ends in "(configuration profile)" can only be set by a profile. macOS does not let a script install one, so <code>baseline.py remediate</code> opens SecurityBaseline.mobileconfig and you approve "Security Baseline (CIS macOS 27)" once in System Settings &gt; General &gt; Device Management. System Settings lists every setting in it before you approve. Removing the profile there, or <code>baseline.py rollback</code>, undoes all of these settings at once. Remediate refuses a profile file that does not match baseline.py. <a href="https://support.apple.com/guide/mac-help/configuration-profiles-standardize-settings-mh35561/mac">Apple: configuration profiles on Mac</a>.</p>
+
+<table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse; width: 100%; table-layout: fixed; overflow-wrap: anywhere;">
+  <colgroup>
+    <col style="width: 11%;">
+    <col style="width: 17%;">
+    <col style="width: 32%;">
+    <col style="width: 17%;">
+    <col style="width: 23%;">
+  </colgroup>
+  <thead>
+    <tr style="background-color: #f2f2f2;">
+      <th>Security Domain</th>
+      <th>Configuration Setting</th>
+      <th>Remarks</th>
+      <th>Expected Secure State</th>
+      <th>Verification</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Software Updates</td>
+      <td>CIS 1.1 Apple software updates installed</td>
+      <td>Updates fix security flaws that are often already exploited. <a href="https://support.apple.com/guide/deployment/about-software-updates-depc4c80847a/web">Apple documentation</a>.</td>
+      <td>Full update check within 30 days, no updates waiting</td>
+      <td>/Library/Preferences/com.apple.SoftwareUpdate LastFullSuccessfulDate and RecommendedUpdates. Audit-only: installing updates cannot be rolled back; install them in System Settings &gt; General &gt; Software Update.</td>
+    </tr>
+    <tr>
+      <td>Software Updates</td>
+      <td>CIS 1.2 Download new updates when available</td>
+      <td>Updates are downloaded in the background so they can be installed as soon as possible. <a href="https://support.apple.com/guide/deployment/about-software-updates-depc4c80847a/web">Apple documentation</a>.</td>
+      <td>AutomaticDownload = true</td>
+      <td>defaults, /Library/Preferences/com.apple.SoftwareUpdate. Remediation writes the value; rollback restores or deletes it.</td>
+    </tr>
+    <tr>
+      <td>Software Updates</td>
+      <td>CIS 1.3 Install macOS updates automatically</td>
+      <td>macOS security fixes are installed without waiting for the user. macOS asks before it restarts. <a href="https://support.apple.com/guide/deployment/about-software-updates-depc4c80847a/web">Apple documentation</a>.</td>
+      <td>AutomaticallyInstallMacOSUpdates = true</td>
+      <td>defaults, /Library/Preferences/com.apple.SoftwareUpdate.</td>
+    </tr>
+    <tr>
+      <td>Software Updates</td>
+      <td>CIS 1.4 Install App Store app updates automatically</td>
+      <td>App Store apps also receive security fixes.</td>
+      <td>AutomaticallyInstallAppUpdates = true (com.apple.commerce AutoUpdate = true also accepted)</td>
+      <td>defaults, /Library/Preferences/com.apple.SoftwareUpdate. Remediation writes AutomaticallyInstallAppUpdates, the key CIS gives for the profile method.</td>
+    </tr>
+    <tr>
+      <td>Software Updates</td>
+      <td>CIS 1.5 Install Security Responses and system files</td>
+      <td>Keeps XProtect and other protection data current and installs Rapid Security Responses. <a href="https://support.apple.com/guide/deployment/rapid-security-responses-dep93ff7ea78/1/web/1.0">Apple documentation</a>.</td>
+      <td>ConfigDataInstall = true and CriticalUpdateInstall = true (two checks)</td>
+      <td>defaults, /Library/Preferences/com.apple.SoftwareUpdate.</td>
+    </tr>
+    <tr>
+      <td>Software Updates</td>
+      <td>CIS 1.6 Update deferral at most 30 days</td>
+      <td>A long deferral leaves known vulnerabilities open.</td>
+      <td>No deferral, or enforcedSoftwareUpdateDelay &lt;= 30</td>
+      <td>Profile value in com.apple.applicationaccess. Audit-only: only a configuration profile can set a deferral.</td>
+    </tr>
+    <tr>
+      <td>Network</td>
+      <td>CIS 2.2.1 Firewall</td>
+      <td>The application firewall blocks unwanted incoming connections. <a href="https://support.apple.com/guide/mac-help/block-connections-to-your-mac-with-a-firewall-mh34041/mac">Apple documentation</a>.</td>
+      <td>On (state 1 or 2)</td>
+      <td>socketfilterfw --getglobalstate; set and restored with --setglobalstate (and --setblockall).</td>
+    </tr>
+    <tr>
+      <td>Network</td>
+      <td>CIS 2.2.2 Firewall stealth mode</td>
+      <td>The Mac does not answer probes such as ping. <a href="https://support.apple.com/guide/security/firewall-security-in-macos-seca0e83763f/web">Apple documentation</a>.</td>
+      <td>On</td>
+      <td>socketfilterfw --getstealthmode / --setstealthmode.</td>
+    </tr>
+    <tr>
+      <td>Sharing</td>
+      <td>CIS 2.3.1.2 AirPlay Receiver off</td>
+      <td>Other devices on the network cannot stream to or control this Mac over AirPlay. <a href="https://developer.apple.com/documentation/devicemanagement/restrictions">Apple payload reference</a>.</td>
+      <td>allowAirPlayIncomingRequests = false (configuration profile)</td>
+      <td>Configuration profile, Restrictions payload (com.apple.applicationaccess). The audit reads /Library/Managed Preferences/com.apple.applicationaccess.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Date and Time</td>
+      <td>CIS 2.3.2.1 Set time and date automatically</td>
+      <td>Correct time is needed for certificate checks and logs.</td>
+      <td>On</td>
+      <td>systemsetup -getusingnetworktime / -setusingnetworktime (root).</td>
+    </tr>
+    <tr>
+      <td>Date and Time</td>
+      <td>CIS 2.3.2.2 Time service running</td>
+      <td>The time service keeps the clock correct.</td>
+      <td>com.apple.timed running</td>
+      <td>launchctl print system/com.apple.timed (root). Audit-only: timed is part of macOS; if it is not running, CIS says to assume the Mac is compromised and reinstall macOS.</td>
+    </tr>
+    <tr>
+      <td>Sharing</td>
+      <td>CIS 2.3.3.1 Screen Sharing off</td>
+      <td>Screen Sharing lets other computers see and control this Mac. <a href="https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac">Apple documentation</a>.</td>
+      <td>com.apple.screensharing disabled and not loaded</td>
+      <td>launchctl print-disabled system and launchctl print (root); launchctl disable and bootout. Skipped while Remote Management (which depends on Screen Sharing) is on or a Screen Sharing session is active.</td>
+    </tr>
+    <tr>
+      <td>Sharing</td>
+      <td>CIS 2.3.3.2 File Sharing (SMB) off</td>
+      <td>File Sharing exposes folders of this Mac to the network.</td>
+      <td>com.apple.smbd disabled and not loaded</td>
+      <td>launchctl, as above. A restart may be needed to stop a service that macOS protects.</td>
+    </tr>
+    <tr>
+      <td>Sharing</td>
+      <td>CIS 2.3.3.3 Printer Sharing off</td>
+      <td>Printer Sharing exposes the print service (CUPS) to the network.</td>
+      <td>_share_printers=0</td>
+      <td>cupsctl; cupsctl --no-share-printers / --share-printers.</td>
+    </tr>
+    <tr>
+      <td>Sharing</td>
+      <td>CIS 2.3.3.4 Remote Login (SSH) off</td>
+      <td>Remote Login allows command-line logins from the network.</td>
+      <td>com.openssh.sshd disabled and not loaded</td>
+      <td>launchctl, as above. Skipped when remediate itself runs over SSH.</td>
+    </tr>
+    <tr>
+      <td>Sharing</td>
+      <td>CIS 2.3.3.5 Remote Management off</td>
+      <td>Remote Management (Apple Remote Desktop) gives full remote control.</td>
+      <td>ARDAgent not running</td>
+      <td>ps. Audit-only: on current macOS only System Settings or MDM can turn it on again, so a rollback is impossible; turn it off in System Settings &gt; General &gt; Sharing.</td>
+    </tr>
+    <tr>
+      <td>Sharing</td>
+      <td>CIS 2.3.3.6 Remote Apple Events off</td>
+      <td>Remote Apple Events let other computers send AppleScript events to apps on this Mac.</td>
+      <td>com.apple.AEServer disabled and not loaded</td>
+      <td>launchctl, as above.</td>
+    </tr>
+    <tr>
+      <td>Sharing</td>
+      <td>CIS 2.3.3.7 Internet Sharing off</td>
+      <td>Internet Sharing turns the Mac into a router and can bridge networks.</td>
+      <td>NAT Enabled = 0 (or profile forceInternetSharingOff = true)</td>
+      <td>defaults, /Library/Preferences/SystemConfiguration/com.apple.nat; remediation sets the entry with -dict-add.</td>
+    </tr>
+    <tr>
+      <td>Sharing</td>
+      <td>CIS 2.3.3.10 Bluetooth Sharing off</td>
+      <td>Bluetooth Sharing lets nearby devices browse and send files.</td>
+      <td>PrefKeyServicesEnabled = false, for every user</td>
+      <td>defaults -currentHost com.apple.Bluetooth, run as each user (root for other users).</td>
+    </tr>
+    <tr>
+      <td>Time Machine</td>
+      <td>CIS 2.3.4.2 Backups encrypted</td>
+      <td>Unencrypted backups expose all data if the backup disk is lost or stolen.</td>
+      <td>No destination with LastKnownEncryptionState = NotEncrypted</td>
+      <td>/Library/Preferences/com.apple.TimeMachine (root; Terminal may need Full Disk Access). Audit-only: choose Encrypt Backup when adding the disk.</td>
+    </tr>
+    <tr>
+      <td>Privacy &amp; Security</td>
+      <td>CIS 2.6.3.1 Mac analytics not shared</td>
+      <td>Diagnostic and usage data is not sent to Apple automatically. <a href="https://github.com/apple/device-management/blob/release/mdm/profiles/com.apple.ManagedClient.preferences.yaml">Apple payload reference</a>.</td>
+      <td>AutoSubmit = false (configuration profile)</td>
+      <td>Configuration profile, Custom Settings payload (com.apple.ManagedClient.preferences, forced value). The audit reads /Library/Managed Preferences/com.apple.SubmitDiagInfo.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Privacy &amp; Security</td>
+      <td>CIS 2.6.3.2 Improve Siri and Dictation off</td>
+      <td>Siri and dictation recordings are not shared with Apple. Siri itself stays available. <a href="https://github.com/apple/device-management/blob/release/mdm/profiles/com.apple.ManagedClient.preferences.yaml">Apple payload reference</a>.</td>
+      <td>Siri Data Sharing Opt-In Status = 2 (configuration profile)</td>
+      <td>Configuration profile, Custom Settings payload (com.apple.ManagedClient.preferences, forced value). The audit reads /Library/Managed Preferences/com.apple.assistant.support.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Privacy &amp; Security</td>
+      <td>CIS 2.6.3.3 Improve Assistive Voice Features off</td>
+      <td>Voice recordings of accessibility features are not shared with Apple. <a href="https://github.com/apple/device-management/blob/release/mdm/profiles/com.apple.ManagedClient.preferences.yaml">Apple payload reference</a>.</td>
+      <td>AXSAudioDonationSiriImprovementEnabled = false (configuration profile)</td>
+      <td>Configuration profile, Custom Settings payload (com.apple.ManagedClient.preferences, forced value). The audit reads /Library/Managed Preferences/com.apple.Accessibility.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Privacy &amp; Security</td>
+      <td>CIS 2.6.3.4 Share with app developers off</td>
+      <td>Crash and usage data is not shared with app developers. <a href="https://developer.apple.com/documentation/devicemanagement/restrictions">Apple payload reference</a>.</td>
+      <td>allowDiagnosticSubmission = false (configuration profile)</td>
+      <td>Configuration profile, Restrictions payload (com.apple.applicationaccess). The audit reads /Library/Managed Preferences/com.apple.applicationaccess.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Privacy &amp; Security</td>
+      <td>CIS 2.6.4 Personalized Apple ads off</td>
+      <td>Apple does not use your data to target ads in its apps. <a href="https://developer.apple.com/documentation/devicemanagement/restrictions">Apple payload reference</a>.</td>
+      <td>allowApplePersonalizedAdvertising = false (configuration profile)</td>
+      <td>Configuration profile, Restrictions payload (com.apple.applicationaccess). The audit reads /Library/Managed Preferences/com.apple.applicationaccess.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Privacy &amp; Security</td>
+      <td>CIS 2.6.5 Gatekeeper</td>
+      <td>Gatekeeper blocks apps that are not signed by an identified developer or not notarized. <a href="https://support.apple.com/guide/security/protecting-against-malware-sec469d47bd8/web">Apple documentation</a>.</td>
+      <td>assessments enabled</td>
+      <td>spctl --status. Audit-only: since macOS 15, Gatekeeper cannot be turned off again from the command line, so a rollback is impossible; turn it on with sudo spctl --global-enable.</td>
+    </tr>
+    <tr>
+      <td>Privacy &amp; Security</td>
+      <td>CIS 2.6.6 FileVault</td>
+      <td>Encrypts the startup disk, so data cannot be read if the Mac is lost or stolen. <a href="https://support.apple.com/guide/security/passcodes-and-passwords-sec20230a10d/1/web/1">Apple documentation</a>.</td>
+      <td>FileVault is On</td>
+      <td>fdesetup status. Audit-only: turning it on creates a recovery key you must keep safe; use System Settings &gt; Privacy &amp; Security &gt; FileVault. That FileVault cannot be turned off is the next row.</td>
+    </tr>
+    <tr>
+      <td>Privacy &amp; Security</td>
+      <td>CIS 2.6.6 FileVault cannot be turned off</td>
+      <td>Malware or another administrator session cannot turn off disk encryption. Does not turn FileVault on; see the row above. <a href="https://github.com/apple/device-management/blob/release/mdm/profiles/com.apple.MCX(FileVault2).yaml">Apple payload reference</a>.</td>
+      <td>dontAllowFDEDisable = true (configuration profile)</td>
+      <td>Configuration profile, FileVault options payload (com.apple.MCX). The audit reads /Library/Managed Preferences/com.apple.MCX.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Privacy &amp; Security</td>
+      <td>CIS 2.6.8 Administrator password for system-wide settings</td>
+      <td>Otherwise a standard user can change settings such as network, sharing and startup disk.</td>
+      <td>shared = false, group = admin, authenticate-user = true, session-owner = false for system.preferences and its energysaver, network, printing, sharing, softwareupdate, startupdisk and timemachine rights</td>
+      <td>security authorizationdb read; the whole original rule is saved and written back by rollback (root).</td>
+    </tr>
+    <tr>
+      <td>Desktop &amp; Dock</td>
+      <td>CIS 2.7.1 No hot corner disables the screen saver</td>
+      <td>A hot corner set to Disable Screen Saver keeps the screen from locking.</td>
+      <td>No wvous-*-corner = 6, for every user</td>
+      <td>defaults com.apple.dock, as each user; remediation deletes such keys, rollback writes them back. Takes effect at the next login.</td>
+    </tr>
+    <tr>
+      <td>Privacy &amp; Security</td>
+      <td>CIS 2.9.1 Help Apple Improve Search off</td>
+      <td>Spotlight and Safari search queries are not shared with Apple. <a href="https://github.com/apple/device-management/blob/release/mdm/profiles/com.apple.ManagedClient.preferences.yaml">Apple payload reference</a>.</td>
+      <td>Search Queries Data Sharing Status = 2 (configuration profile)</td>
+      <td>Configuration profile, Custom Settings payload (com.apple.ManagedClient.preferences, forced value). The audit reads /Library/Managed Preferences/com.apple.assistant.support.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Energy</td>
+      <td>CIS 2.10.2 Wake for network access off</td>
+      <td>Network packets must not wake the Mac.</td>
+      <td>womp 0 on every power source</td>
+      <td>pmset -g custom; pmset -c / -b with the original value per power source for rollback.</td>
+    </tr>
+    <tr>
+      <td>Lock Screen</td>
+      <td>CIS 2.11.1 Screen saver after at most 15 minutes</td>
+      <td>Starts the screen saver, and with it the screen lock, after at most 15 minutes of inactivity.</td>
+      <td>idleTime 1 to 900 seconds, for every user (or a profile value)</td>
+      <td>defaults -currentHost com.apple.screensaver idleTime, as each user. Remediation sets 900 where the value is missing, 0 or larger.</td>
+    </tr>
+    <tr>
+      <td>Lock Screen</td>
+      <td>CIS 2.11.2 Password immediately or within 5 seconds</td>
+      <td>The screen must lock as soon as the screen saver starts or the display sleeps.</td>
+      <td>screenLock immediate or at most 5 seconds</td>
+      <td>sysadminctl -screenLock status, as each user. Audit-only: changing it needs each user's password; set it in System Settings &gt; Lock Screen.</td>
+    </tr>
+    <tr>
+      <td>Lock Screen</td>
+      <td>CIS 2.11.4 Login window shows name and password</td>
+      <td>Hides the list of user accounts at the login window (as Windows "Hide last signed-in user").</td>
+      <td>SHOWFULLNAME = true</td>
+      <td>defaults, /Library/Preferences/com.apple.loginwindow. Takes effect after logout or restart.</td>
+    </tr>
+    <tr>
+      <td>Lock Screen</td>
+      <td>CIS 2.11.5 Password hints not shown</td>
+      <td>Password hints can help others guess the password.</td>
+      <td>RetriesUntilHint = 0</td>
+      <td>defaults, /Library/Preferences/com.apple.loginwindow.</td>
+    </tr>
+    <tr>
+      <td>Users &amp; Groups</td>
+      <td>CIS 2.12.1 No password hints stored</td>
+      <td>Hints can be read by every local user.</td>
+      <td>No user has a hint</td>
+      <td>dscl . -list /Users hint; dscl -delete. The hint text is kept only in the root-only state file for rollback and is never printed.</td>
+    </tr>
+    <tr>
+      <td>Users &amp; Groups</td>
+      <td>CIS 2.13.1 Guest account off</td>
+      <td>The Guest account lets anyone use the Mac without a password.</td>
+      <td>GuestEnabled = false (or the profile keys DisableGuestAccount / EnableGuestAccount)</td>
+      <td>defaults, /Library/Preferences/com.apple.loginwindow.</td>
+    </tr>
+    <tr>
+      <td>Users &amp; Groups</td>
+      <td>CIS 2.13.2 Guest access to shared folders off</td>
+      <td>Anyone on the network could open shared folders without a password.</td>
+      <td>SMB guest access disabled</td>
+      <td>sysadminctl -smbGuestAccess status / off / on (root).</td>
+    </tr>
+    <tr>
+      <td>Users &amp; Groups</td>
+      <td>CIS 2.13.3 Automatic login off</td>
+      <td>Automatic login skips the password, and /etc/kcpassword keeps the password in a reversible form. Stricter than CIS, which checks only autoLoginUser.</td>
+      <td>No autoLoginUser and no /etc/kcpassword</td>
+      <td>defaults, /Library/Preferences/com.apple.loginwindow. Audit-only: turning it on again needs the password; turn it off in System Settings &gt; Users &amp; Groups.</td>
+    </tr>
+    <tr>
+      <td>Privacy &amp; Security</td>
+      <td>CIS 2.18.1 Dictation on the device only</td>
+      <td>Dictated text is not sent to Apple servers. Apple deprecated this key in macOS 26.4 in favour of a setting only MDM can deliver; it is kept because CIS still checks it, but macOS 27 may ignore it. <a href="https://developer.apple.com/documentation/devicemanagement/restrictions">Apple payload reference</a>.</td>
+      <td>forceOnDeviceOnlyDictation = true (configuration profile)</td>
+      <td>Configuration profile, Restrictions payload (com.apple.applicationaccess). The audit reads /Library/Managed Preferences/com.apple.applicationaccess.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Logging and Auditing</td>
+      <td>CIS 3.1 Security auditing on</td>
+      <td>Records logins, authorizations and administrative actions. N/A if the macOS version no longer includes auditd.</td>
+      <td>/etc/security/audit_control exists; com.apple.auditd enabled and loaded</td>
+      <td>Remediation copies audit_control.example (0400 root:wheel) and enables the service; rollback disables it and deletes the file it created. Restart needed.</td>
+    </tr>
+    <tr>
+      <td>Logging and Auditing</td>
+      <td>CIS 3.3 install.log kept 365 days</td>
+      <td>Install logs show what software was installed and when.</td>
+      <td>ttl &gt;= 365 and no all_max in /etc/asl/com.apple.install</td>
+      <td>The file is edited and the original content is saved for rollback.</td>
+    </tr>
+    <tr>
+      <td>Logging and Auditing</td>
+      <td>CIS 3.4 Audit logs kept 30 days</td>
+      <td>Audit logs must be kept long enough to investigate incidents.</td>
+      <td>expire-after at least 30d, and no size limit that could delete them sooner (sizes only with AND)</td>
+      <td>/etc/security/audit_control (root). Remediation sets expire-after:60d.</td>
+    </tr>
+    <tr>
+      <td>Logging and Auditing</td>
+      <td>CIS 3.5 Access to audit records controlled</td>
+      <td>Only root may read or change the audit configuration and records.</td>
+      <td>root:wheel, no write for group, no access for others</td>
+      <td>audit_control and the files in its dir: folder (root); fchown and fchmod.</td>
+    </tr>
+    <tr>
+      <td>Network Services</td>
+      <td>CIS 4.2 HTTP server off</td>
+      <td>The built-in Apache web server is not needed on a workstation.</td>
+      <td>org.apache.httpd disabled and not loaded</td>
+      <td>launchctl, as for Sharing.</td>
+    </tr>
+    <tr>
+      <td>Network Services</td>
+      <td>CIS 4.3 NFS server off</td>
+      <td>The NFS server shares folders with other computers.</td>
+      <td>nfsd service disabled and no /etc/exports</td>
+      <td>nfsd status / disable / enable (root). /etc/exports is deleted; its content is saved for rollback.</td>
+    </tr>
+    <tr>
+      <td>File System</td>
+      <td>CIS 5.1.1 Home folders private</td>
+      <td>Other local users must not read or change files in someone else's home folder.</td>
+      <td>No group or other read/write on the home folder itself (700, 710 or 711)</td>
+      <td>lstat of each folder in /Users (Shared and Guest excepted). Remediation removes those bits from the folder itself, not recursively; rollback restores the mode.</td>
+    </tr>
+    <tr>
+      <td>System Integrity</td>
+      <td>CIS 5.1.2 System Integrity Protection</td>
+      <td>SIP stops even root from changing protected parts of macOS. <a href="https://support.apple.com/en-us/HT204899">Apple documentation</a>.</td>
+      <td>enabled</td>
+      <td>csrutil status. Audit-only: SIP can only be turned on from macOS Recovery.</td>
+    </tr>
+    <tr>
+      <td>System Integrity</td>
+      <td>CIS 5.1.3 Apple Mobile File Integrity</td>
+      <td>AMFI enforces code signing.</td>
+      <td>boot-args without amfi_get_out_of_my_way=1</td>
+      <td>nvram boot-args. Audit-only: a firmware setting; find out why it was set before removing it.</td>
+    </tr>
+    <tr>
+      <td>System Integrity</td>
+      <td>CIS 5.1.4 Signed System Volume</td>
+      <td>The sealed system volume is protected against tampering. <a href="https://support.apple.com/guide/security/signed-system-volume-security-secd698747c9/web">Apple documentation</a>.</td>
+      <td>Authenticated Root status: enabled</td>
+      <td>csrutil authenticated-root status. Audit-only: if it is off, CIS says to reinstall macOS.</td>
+    </tr>
+    <tr>
+      <td>File System</td>
+      <td>CIS 5.1.5 Applications not world-writable</td>
+      <td>A world-writable app could be changed by any user or process.</td>
+      <td>No world-writable .app in /Applications (Xcode.app excepted, as in CIS)</td>
+      <td>Walk of /Applications (root). Remediation removes the write bit for others from every entry inside such apps; each original mode is saved for rollback.</td>
+    </tr>
+    <tr>
+      <td>File System</td>
+      <td>CIS 5.1.6 No world-writable folders in /System</td>
+      <td>Any process could plant files that system components use.</td>
+      <td>No world-writable folder in /System/Volumes/Data/System (downloadDir and locks excepted, as in CIS)</td>
+      <td>As for 5.1.5.</td>
+    </tr>
+    <tr>
+      <td>Password Policy</td>
+      <td>CIS 5.2.1 Account lockout</td>
+      <td>Locking the account after a few wrong passwords slows down guessing. <a href="https://support.apple.com/guide/security/passcodes-and-passwords-sec20230a10d/web">Apple documentation</a>.</td>
+      <td>1 to 5 failed attempts</td>
+      <td>pwpolicy -getaccountpolicies (root). Remediation uses pwpolicy -setglobalpolicy with maxFailedLoginAttempts=5 and also minutesUntilFailedLoginReset=15, so the account unlocks itself after 15 minutes. The whole original policy is restored by rollback.</td>
+    </tr>
+    <tr>
+      <td>Password Policy</td>
+      <td>CIS 5.2.2 Minimum password length</td>
+      <td>Long passwords are much harder to guess or crack.</td>
+      <td>At least 15 characters</td>
+      <td>As 5.2.1 (minChars=15). Applies at the next password change.</td>
+    </tr>
+    <tr>
+      <td>Password Policy</td>
+      <td>CIS 5.2.7 Password age</td>
+      <td>Limits how long a stolen password stays useful. A password older than 365 days must be changed at the next login.</td>
+      <td>1 to 365 days</td>
+      <td>As 5.2.1 (maxMinutesUntilChangePassword=525600).</td>
+    </tr>
+    <tr>
+      <td>Password Policy</td>
+      <td>CIS 5.2.8 Password history</td>
+      <td>Stops a recent password from being used again. Stricter than the CIS audit, which only checks for at least 1.</td>
+      <td>At least 24 remembered passwords</td>
+      <td>As 5.2.1 (usingHistory=24).</td>
+    </tr>
+    <tr>
+      <td>Encryption</td>
+      <td>CIS 5.3.1 Internal user volumes encrypted</td>
+      <td>Protects data at rest.</td>
+      <td>FileVault: Yes for every internal APFS user volume</td>
+      <td>diskutil list / apfs list / info (system roles such as Preboot, Recovery, VM and Update excepted). Audit-only: turn on FileVault or erase the volume as APFS (Encrypted).</td>
+    </tr>
+    <tr>
+      <td>Encryption</td>
+      <td>CIS 5.3.2 External user volumes encrypted</td>
+      <td>External disks get lost or stolen.</td>
+      <td>Every writable external APFS or HFS+ volume encrypted</td>
+      <td>diskutil. Audit-only: erase as APFS (Encrypted) or use Encrypt in the Finder.</td>
+    </tr>
+    <tr>
+      <td>sudo</td>
+      <td>CIS 5.4 sudo timeout zero</td>
+      <td>An unattended terminal cannot reuse an earlier sudo password. sudo then asks for the password every time.</td>
+      <td>timestamp_timeout=0; /etc/sudoers.d owned by root:wheel</td>
+      <td>sudo -V (root). Remediation writes /etc/sudoers.d/10_securitybaseline (0440 root:wheel), checked with visudo -c first; rollback deletes it.</td>
+    </tr>
+    <tr>
+      <td>sudo</td>
+      <td>CIS 5.5 Separate timestamp per terminal</td>
+      <td>One authenticated terminal does not enable sudo in other terminals.</td>
+      <td>timestamp_type=tty</td>
+      <td>As 5.4.</td>
+    </tr>
+    <tr>
+      <td>sudo</td>
+      <td>CIS 5.11 sudo logs allowed commands</td>
+      <td>Keeps a record of administrative commands.</td>
+      <td>log_allowed</td>
+      <td>As 5.4 (adds Defaults log_allowed only when the check fails).</td>
+    </tr>
+    <tr>
+      <td>Accounts</td>
+      <td>CIS 5.6 root account disabled</td>
+      <td>Administrators use sudo instead.</td>
+      <td>No AuthenticationAuthority for root</td>
+      <td>dscl . -read /Users/root. Audit-only: re-enabling root needs a new root password; disable it in Directory Utility.</td>
+    </tr>
+    <tr>
+      <td>Accounts</td>
+      <td>CIS 5.9 No Guest home folder</td>
+      <td>May contain data from an earlier Guest account.</td>
+      <td>/Users/Guest does not exist</td>
+      <td>Audit-only: deleting a folder cannot be rolled back; check it, then sudo rm -R /Users/Guest.</td>
+    </tr>
+    <tr>
+      <td>Malware Protection</td>
+      <td>CIS 5.10 XProtect running</td>
+      <td>XProtect is the malware protection built into macOS. <a href="https://support.apple.com/guide/security/protecting-against-malware-sec469d47bd8/web">Apple documentation</a>.</td>
+      <td>launch scans and background scans enabled</td>
+      <td>xprotect status (root). Audit-only: it can only be disabled with SIP off; update with sudo xprotect update.</td>
+    </tr>
+    <tr>
+      <td>Safari</td>
+      <td>CIS 6.3.1 Safari does not open downloaded files</td>
+      <td>A downloaded "safe" file (for example a PDF or an archive) does not open by itself. <a href="https://github.com/apple/device-management/blob/release/mdm/profiles/com.apple.ManagedClient.preferences.yaml">Apple payload reference</a>.</td>
+      <td>AutoOpenSafeDownloads = false (configuration profile)</td>
+      <td>Configuration profile, Custom Settings payload (com.apple.ManagedClient.preferences, forced value). The audit reads /Library/Managed Preferences/com.apple.Safari.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Safari</td>
+      <td>CIS 6.3.3 Safari warns about fraudulent websites</td>
+      <td>Safari warns before a known phishing or malware site opens. <a href="https://github.com/apple/device-management/blob/release/mdm/profiles/com.apple.ManagedClient.preferences.yaml">Apple payload reference</a>.</td>
+      <td>WarnAboutFraudulentWebsites = true (configuration profile)</td>
+      <td>Configuration profile, Custom Settings payload (com.apple.ManagedClient.preferences, forced value). The audit reads /Library/Managed Preferences/com.apple.Safari.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Safari</td>
+      <td>CIS 6.3.4 Safari prevents cross-site tracking</td>
+      <td>Websites cannot follow you across other websites with third-party cookies and storage. <a href="https://github.com/apple/device-management/blob/release/mdm/profiles/com.apple.ManagedClient.preferences.yaml">Apple payload reference</a>.</td>
+      <td>BlockStoragePolicy = 2, WebKitPreferences.storageBlockingPolicy = 1, WebKitStorageBlockingPolicy = 1 (configuration profile)</td>
+      <td>Configuration profile, Custom Settings payload (com.apple.ManagedClient.preferences, forced value). The audit reads /Library/Managed Preferences/com.apple.Safari.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Safari</td>
+      <td>CIS 6.3.6 Safari advertising privacy protection</td>
+      <td>Ads can measure clicks only in a way that does not identify you. <a href="https://github.com/apple/device-management/blob/release/mdm/profiles/com.apple.ManagedClient.preferences.yaml">Apple payload reference</a>.</td>
+      <td>WebKitPreferences.privateClickMeasurementEnabled = true (configuration profile)</td>
+      <td>Configuration profile, Custom Settings payload (com.apple.ManagedClient.preferences, forced value). The audit reads /Library/Managed Preferences/com.apple.Safari.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Safari</td>
+      <td>CIS 6.3.7 Safari shows the full website address</td>
+      <td>The full address makes look-alike phishing sites easier to spot. <a href="https://github.com/apple/device-management/blob/release/mdm/profiles/com.apple.ManagedClient.preferences.yaml">Apple payload reference</a>.</td>
+      <td>ShowFullURLInSmartSearchField = true (configuration profile)</td>
+      <td>Configuration profile, Custom Settings payload (com.apple.ManagedClient.preferences, forced value). The audit reads /Library/Managed Preferences/com.apple.Safari.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Safari</td>
+      <td>CIS 6.3.10 Safari shows the status bar</td>
+      <td>Shows where a link really leads before it is clicked. <a href="https://github.com/apple/device-management/blob/release/mdm/profiles/com.apple.ManagedClient.preferences.yaml">Apple payload reference</a>.</td>
+      <td>ShowOverlayStatusBar = true (configuration profile)</td>
+      <td>Configuration profile, Custom Settings payload (com.apple.ManagedClient.preferences, forced value). The audit reads /Library/Managed Preferences/com.apple.Safari.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+    <tr>
+      <td>Terminal</td>
+      <td>CIS 6.4.1 Terminal secure keyboard entry</td>
+      <td>Other apps cannot read what is typed in Terminal, such as passwords. <a href="https://github.com/apple/device-management/blob/release/mdm/profiles/com.apple.ManagedClient.preferences.yaml">Apple payload reference</a>.</td>
+      <td>SecureKeyboardEntry = true (configuration profile)</td>
+      <td>Configuration profile, Custom Settings payload (com.apple.ManagedClient.preferences, forced value). The audit reads /Library/Managed Preferences/com.apple.Terminal.plist. Remediate opens SecurityBaseline.mobileconfig for you to approve; rollback removes the profile.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>NOT INCLUDED</h2>
+<p>These CIS recommendations are not part of the baseline. See Design.md, section 1.1.</p>
+<ul>
+  <li><strong>AirDrop, Siri and Apple Intelligence</strong> (2.3.1.1 AirDrop, 2.5.1.2 to 2.5.1.7 Apple Intelligence features, 2.5.2.1 Siri): Level 1 and profile-only, but left out on purpose, because they switch off features most users want rather than closing a security hole. Deviation from CIS.</li>
+  <li><strong>Login window message and banner</strong> (2.11.3, 5.8): the Windows baseline has no logon message either.</li>
+  <li><strong>5.7 Administrator cannot unlock another user's session</strong>: the CIS change also turns off Touch ID for unlocking the screen.</li>
+  <li><strong>Level 2 recommendations</strong>, for example content caching, media sharing, Bonjour advertising, location services, audit flags, sleep settings and password complexity rules.</li>
+  <li><strong>Manual recommendations</strong> ("Audit ..."), which need a person to judge the result.</li>
+</ul>
+</body>
+</html>

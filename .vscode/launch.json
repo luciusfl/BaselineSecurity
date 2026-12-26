@@ -5,9 +5,9 @@
             "type": "PowerShell",
             "request": "launch",
             "name": "Debug Audit.ps1 (Windows PowerShell 5.1)",
-            "script": "${workspaceFolder}\\Audit.ps1",
+            "script": "${workspaceFolder}\\Windows\\Audit.ps1",
             "args": [],
-            "cwd": "${workspaceFolder}"
+            "cwd": "${workspaceFolder}\\Windows"
         }
     ]
 }

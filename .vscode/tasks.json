@@ -2,6 +2,19 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Publish Windows and macOS",
+      "dependsOn": [
+        "WatchDog: publish and stage",
+        "macOS: stage"
+      ],
+      "dependsOrder": "sequence",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
       "label": "WatchDog: publish and stage",
       "dependsOn": [
         "WatchDog: dotnet publish",
@@ -9,10 +22,8 @@
         "WatchDog: copy files"
       ],
       "dependsOrder": "sequence",
-      "group": {
-        "kind": "build",
-        "isDefault": true
-      }
+      "group": "build",
+      "problemMatcher": []
     },
     {
       "label": "WatchDog: dotnet publish",
@@ -20,7 +31,7 @@
       "command": "dotnet",
       "args": [
         "publish",
-        "WatchDog\\WatchDog.csproj",
+        "Windows\\WatchDog\\WatchDog.csproj",
         "--configuration",
         "Release"
       ],
@@ -36,7 +47,7 @@
       "args": [
         "/d",
         "/c",
-        "if not exist publish mkdir publish"
+        "if not exist publish\\Windows mkdir publish\\Windows"
       ],
       "options": {
         "cwd": "${workspaceFolder}"
@@ -50,10 +61,48 @@
       "args": [
         "/d",
         "/c",
-        "for %F in (Readme.md Design.md Audit.ps1 Audit.cmd InstallTasks.ps1 Remediations.ps1 Remediations.cmd Rollback.cmd Install.cmd SecurityBaselineSettings.html CIS_Microsoft_Windows_11_Stand-alone_Benchmark_v5.0.0.pdf AuditCheckDetails.json WatchDog\\bin\\WatchDog.exe) do copy /Y %F publish"
+        "for %F in (Readme.md Design.md Audit.ps1 Audit.cmd InstallTasks.ps1 Remediations.ps1 Remediations.cmd Rollback.cmd Install.cmd SecurityBaselineSettings.html CIS_Microsoft_Windows_11_Stand-alone_Benchmark_v5.0.0.pdf AuditCheckDetails.json WatchDog\\bin\\WatchDog.exe) do copy /Y %F ..\\publish\\Windows"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}\\Windows"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "macOS: stage",
+      "dependsOn": [
+        "macOS: create publish directory",
+        "macOS: copy files"
+      ],
+      "dependsOrder": "sequence",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "macOS: create publish directory",
+      "type": "process",
+      "command": "cmd.exe",
+      "args": [
+        "/d",
+        "/c",
+        "if not exist publish\\macOS mkdir publish\\macOS"
       ],
       "options": {
         "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "macOS: copy files",
+      "type": "process",
+      "command": "cmd.exe",
+      "args": [
+        "/d",
+        "/c",
+        "for %F in (baseline.py SecurityBaseline.mobileconfig Readme.md Design.md SecurityBaselineSettings.html CIS_Apple_macOS_27_Golden_Gate_Benchmark_v1.0.0.pdf) do copy /Y %F ..\\publish\\macOS"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}\\macOS"
       },
       "problemMatcher": []
     }
